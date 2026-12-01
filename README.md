@@ -1,19 +1,23 @@
 # Secure Student Lost and Found System
 
-PHP 8+ / SQLite (PDO) / plain HTML + CSS. **Current status: Stage 1 (foundation) only** - login, logout, roles, dashboards, database schema.
+PHP 8+ / SQLite (PDO) / plain HTML + CSS. All seven roadmap stages are implemented: authentication and roles, student reporting with photo upload,
+search and listings, claims, administrator tools, security hardening, and documentation. See `docs/SYSTEM_DOCUMENTATION.md`.
 
 ## Requirements
-- PHP 8.0 or newer with the `pdo_sqlite` and `mbstring` extensions (both are enabled in a default XAMPP install).
-- The `sqlite3` command-line tool and `curl` are only needed to run the HTTP tests.
+- PHP 8.0+ with `pdo_sqlite`, `mbstring`, `fileinfo` and `gd` (photo uploads need GD; `exif` is optional and used to keep phone photos upright). All are enabled in a default XAMPP install.
+- PHP settings: `upload_max_filesize` of at least 5M and `post_max_size` of at least 8M (XAMPP's defaults are larger).
+- The `sqlite3` command-line tool and `curl` are needed only to run the tests.
 
 ## First-time setup
 ```
-php scripts/init_db.php                       # creates database/lostfound.sqlite (safe to re-run)
+php scripts/init_db.php                       # creates database/lostfound.sqlite (safe to re-run; also upgrades a Stage 1 database)
 php scripts/create_user.php --role=admin --username=admin --name="System Administrator"
-                                              # prompts for the password (min 8 characters)
+                                              # prompts for the password (8-72 characters)
 ```
-Test accounts for the other roles can be created the same way (`--role=student --username=2021-0001 --student-number=2021-0001 ...`, `--role=viewer ...`).
-Until the administrator account-management screen exists (Stage 5), this script is how accounts are created.
+To try the system with sample data instead, run `php scripts/seed_demo.php` on a fresh database (demo only; see `docs/DEMO.md`).
+
+After that, the administrator creates student and viewer accounts in the web interface (Users > Add account).
+New and reset accounts must choose their own password at first sign-in.
 
 ## Running it
 **Quickest (any OS with PHP):**
@@ -24,28 +28,29 @@ then open http://localhost:8000
 
 **XAMPP:** put this folder in `htdocs/lostfound`, copy `src/config.local.example.php` to `src/config.local.php`
 (it sets `base_url` to `/lostfound/public`), then open http://localhost/lostfound/public/.
-For a real deployment, point the web server's document root at `public/` so nothing else is reachable.
-Each non-public folder also has a `.htaccess` that denies direct access as a second layer (Apache only).
+For a real deployment point the web server's document root at `public/` and serve it over HTTPS
+(session cookies get the `Secure` flag and HSTS is sent automatically when HTTPS is detected).
 
 ## Tests
 ```
 bash tests/run_tests.sh
 ```
-Uses throw-away databases (never touches `database/lostfound.sqlite`) and starts its own PHP server on port 8099.
+467 automated checks across five suites (database rules, business logic, login/sessions over HTTP, full workflows and access control over HTTP, and a dry-run of the demo).
+They use throw-away databases and upload folders, never `database/lostfound.sqlite`, and start their own PHP server on port 8099.
 
 ## Layout
 ```
-public/    web root: login.php, logout.php, index.php, admin|student|viewer/dashboard.php, assets/style.css
-src/       config, db (PDO), helpers (CSRF, logging), users, auth (sessions, roles), layout
+public/    web root: login, items (browse/search), item (detail), photo, profile, change_password, admin|student|viewer folders, assets
+src/       config, db, helpers, users, auth, items, uploads, claims, layout
 database/  schema.sql (+ lostfound.sqlite once created)
-scripts/   init_db.php, create_user.php (CLI only)
-tests/     test_database.php, test_http.sh, run_tests.sh
+storage/   uploaded photos (outside the web root; served only through photo.php)
+scripts/   init_db.php, create_user.php, seed_demo.php (CLI only)
+tests/     run_tests.sh and the four suites, fixtures
+docs/      SYSTEM_DOCUMENTATION.md, DEMO.md (step-by-step demonstration script), screenshots/ (13 screenshots of the system)
 ```
 
-## Security notes (Stage 1)
-- Passwords: `password_hash()` / `password_verify()`; unknown-user logins verify against a dummy hash to keep timing similar.
-- Sessions: HttpOnly + SameSite=Lax cookie, strict mode, new session id at login, idle timeout (default 30 min), destroyed on logout.
-- Role and active status are re-read from the database on every request (deactivation/role changes apply immediately).
-- All SQL uses PDO prepared statements; all output is HTML-escaped; logout and login are CSRF-protected.
-- Activity log table is append-only (database triggers block UPDATE/DELETE).
-- Timestamps are stored in UTC.
+## Backups
+Copy `database/lostfound.sqlite` and `storage/uploads/` together.
+
+## Credits
+The Cavite State University logo comes from the project proposal document and appears on the sign-in page, the header, the browser tab icon and printed reports (`public/assets/img/`). Confirm with the university that this use is allowed for your submission.
